@@ -1784,12 +1784,18 @@ window.addEventListener('keydown', e=>{
   }
   if(e.code === 'Space' || e.code === 'Enter'){
     if(G.phase==='clear') nextLevel();
-    else if(G.phase==='end') openMenu();
+    else if(G.phase==='end') openHome();
     else if(G.phase==='home') loadAndPlay(firstPlayable());
   }
 });
 window.addEventListener('keyup', e=>{ G.keys[e.code] = false; });
-window.addEventListener('blur', ()=>{ G.keys = {}; G.tilt.x=0; G.tilt.y=0; });
+window.addEventListener('blur', ()=>{
+  G.keys = {}; G.tilt.x=0; G.tilt.y=0;
+  if(G.phase === 'playing') togglePause();
+});
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden && G.phase === 'playing') togglePause();
+});
 
 function handleTiltInput(){
   let kx=0, ky=0;
