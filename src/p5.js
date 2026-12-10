@@ -43,7 +43,8 @@ function die(reason){
   G.phase = 'falling'; G.fallT = 0; G.fallReason = reason;
   G.deaths++;
   G.flash = 1; G.shake = reason === 'spike' ? 7 : 5;
-  if(reason === 'spike'){ Audio.sting(); for(let i=0;i<10;i++) spawnParticle(b.x,b.y,'rgba(147,163,166,.9)',2.2,190); }
+  if(reason === 'spike'){ Audio.sting(); for(let i=0;i<10;i++) spawnParticle(b.x,b.y,'rgba(220,206,170,.9)',2.2,190); }
+  else if(reason === 'press'){ Audio.clang(); for(let i=0;i<8;i++) spawnParticle(b.x,b.y,'rgba(120,128,124,.8)',2.0,150); }
   else Audio.fall();
   ring(b.x, b.y, reason === 'spike' ? '#e6eeed' : 'rgba(200,145,47,.7)', R, 22, 0.4);
 }
@@ -91,6 +92,11 @@ function physics(dt){
   // ---- spikes
   for(const s of G.spikes){
     if(Math.abs(b.x-s.x) < CELL/2-R*0.55 && Math.abs(b.y-s.y) < CELL/2-R*0.55){ die('spike'); return; }
+  }
+
+  // ---- presses
+  for(const p of G.presses){
+    if((p.drop||0) > 0.6 && Math.abs(b.x-p.x) < CELL/2-R*0.35 && Math.abs(b.y-p.y) < CELL/2-R*0.35){ die('press'); return; }
   }
 
   // ---- trapdoors
@@ -194,38 +200,167 @@ function firstPlayable(){
   return 0;
 }
 
+const CH_BLURB = {
+  'The Works': 'Five quiet turns to learn the floor, the walls and your own weight.',
+  'The Needle Room': 'The floor grows teeth. Thin needles, thinner lanes.',
+  'The Press Room': 'Iron comes down on a beat. Trapdoors wait for a pause.',
+  'The Clock': 'Everything the workshop has, wired into one escapement.'
+};
+const ROMAN = ['I','II','III','IV','V','VI'];
+function chapterIndex(name){
+  const seen = [];
+  for(const L of LEVELS) if(seen.indexOf(L.chapter) < 0) seen.push(L.chapter);
+  return Math.max(0, seen.indexOf(name));
+}
+function chapterRange(name){
+  let a = -1, b = -1;
+  LEVELS.forEach((L,i)=>{ if(L.chapter === name){ if(a < 0) a = i; b = i; } });
+  return [a, b];
+}
+
 function openHome(){
+  clearToasts();
   G.phase = 'home';
   Audio.resume();
+  Audio.roll(0, false);
+  document.body.classList.remove('playing');
   renderHome();
   showOverlay(null);
   document.getElementById('ovHome').classList.add('on');
+  requestAnimationFrame(drawPath);
+}
+
+function chapterGroups(){
+  const out = [];
+  LEVELS.forEach((L,i)=>{
+    let c = out.filter(x=>x.name===L.chapter)[0];
+    if(!c){ c = { name:L.chapter, items:[] }; out.push(c); }
+    c.items.push(i);
+  });
+  return out;
 }
 
 function renderHome(){
   const grid = document.getElementById('lvGrid');
   const next = firstPlayable();
+  const groups = chapterGroups();
+  const curName = LEVELS[next].chapter;
   let html = '';
-  for(let i=0;i<LEVELS.length;i++){
-    const st = Save.data.stars[i]|0;
-    const unlocked = Save.unlocked(i);
-    let dots = '';
-    for(let k=0;k<3;k++) dots += '<i class="'+(k<st?'on':'')+'"></i>';
-    html += '<button class="node'+(unlocked?'':' locked')+(i===next?' now':'')+'" data-i="'+i+'"'
-         +  (unlocked?'':' disabled')+' title="'+LEVELS[i].name+'">'
-         +  (unlocked ? '<span>'+(i+1)+'</span><span class="nstars">'+dots+'</span>'
-                      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>')
-         +  '</button>';
-  }
+  groups.forEach((c, ci)=>{
+    const cur = c.name === curName;
+    html += '<div class="mrow"><span class="rlab'+(cur?' cur':'')+'"><b>'+ROMAN[ci]+'</b>'+c.name+'</span><div class="rnode">';
+    for(const i of c.items){
+      const st = Save.data.stars[i]|0;
+      const unlocked = Save.unlocked(i);
+      let dots = '';
+      for(let k=0;k<3;k++) dots += '<i class="'+(k<st?'on':'')+'"></i>';
+      html += '<button class="node'+(unlocked?'':' locked')+(i===next?' now':'')+(st>0?' done':'')+'" data-i="'+i+'"'
+           +  (unlocked?'':' disabled') + ' title="'+LEVELS[i].name+'">'
+           +  '<span class="num">'+(i+1)+'</span>'
+           +  (unlocked ? '<span class="nstars">'+dots+'</span>'
+                        : '<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></span>')
+           +  '</button>';
+    }
+    html += '</div></div>';
+  });
   grid.innerHTML = html;
 
-  document.getElementById('wallet').textContent = Save.data.brass;
-  const total = Save.totalStars;
-  document.getElementById('starTotal').innerHTML =
-    '<svg width="12" height="12" viewBox="0 0 20 20"><path d="M10 1.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L1.6 7.7l5.8-.8z" fill="#e8b64a"/></svg>'
-    + '<span>' + total + ' / ' + (LEVELS.length*3) + '</span>';
+  let list = '<h3>Chapters</h3>';
+  let totStars = 0;
+  groups.forEach((c, ci)=>{
+    let st = 0;
+    for(const i of c.items) st += Save.data.stars[i]|0;
+    const max = c.items.length*3;
+    totStars += st;
+    list += '<div class="crow'+(c.name===curName?' cur':'')+'"><span class="rn">'+ROMAN[ci]+'</span>'
+          + '<span class="cn">'+c.name.replace(/^The /,'')+'</span>'
+          + '<span class="cb"><i style="width:'+(max?st/max*100:0)+'%"></i></span>'
+          + '<span class="ct">'+st+'/'+max+'</span></div>';
+  });
+  document.getElementById('chapList').innerHTML = list;
+
+  const ch = curName;
+  const [a, b] = chapterRange(ch);
+  let chStars = 0, chMax = 0;
+  for(let i=a;i<=b;i++){ chStars += Save.data.stars[i]|0; chMax += 3; }
+
+  document.getElementById('chapKick').textContent = 'Chapter ' + ROMAN[chapterIndex(ch)];
+  document.getElementById('chapName').textContent = ch;
+  const sn = document.getElementById('sealNum'); if(sn) sn.textContent = ROMAN[chapterIndex(ch)];
+  document.getElementById('chapLine').textContent = CH_BLURB[ch] || '';
+  document.getElementById('chapBar').style.width = (chMax ? (chStars/chMax*100) : 0) + '%';
+  document.getElementById('chapCount').textContent = chStars + ' / ' + chMax + ' stars';
+  document.getElementById('mapTitle').textContent = LEVELS.length + ' turns';
   document.getElementById('playSub').textContent = 'turn ' + String(next+1).padStart(2,'0');
+  document.getElementById('wallet').textContent = Save.data.brass;
+  document.getElementById('wallet2').textContent = Save.data.brass;
+  document.getElementById('starTotal').textContent = totStars;
+  document.getElementById('starMax').textContent = '/ ' + (LEVELS.length*3);
   renderShop();
+  requestAnimationFrame(drawPath);
+}
+
+function drawPath(){
+  const svg = document.getElementById('pathSvg');
+  const host = document.querySelector('.hmap');
+  if(!svg || !host) return;
+  const nodes = Array.prototype.slice.call(document.querySelectorAll('#lvGrid .node'));
+  if(nodes.length < 2){ svg.innerHTML = ''; return; }
+  const hb = host.getBoundingClientRect();
+  const pts = nodes.map(n=>{
+    const r = n.getBoundingClientRect();
+    return { x:r.left-hb.left+r.width/2, y:r.top-hb.top+r.height/2 };
+  });
+  const d = pts.reduce((acc,p,i)=>{
+    if(i===0) return 'M'+p.x.toFixed(1)+' '+p.y.toFixed(1);
+    const a = pts[i-1];
+    if(Math.abs(a.y-p.y) < 2) return acc+' L'+p.x.toFixed(1)+' '+p.y.toFixed(1);
+    const my = (a.y+p.y)/2;
+    return acc+' C'+a.x.toFixed(1)+' '+my.toFixed(1)+' '+p.x.toFixed(1)+' '+my.toFixed(1)+' '+p.x.toFixed(1)+' '+p.y.toFixed(1);
+  }, '');
+  const next = firstPlayable();
+  const cut = Math.min(next, pts.length-1);
+  let prog = '';
+  for(let i=0;i<=cut;i++){
+    const p = pts[i];
+    if(i===0) prog = 'M'+p.x.toFixed(1)+' '+p.y.toFixed(1);
+    else { const a = pts[i-1]; const my = (a.y+p.y)/2;
+      prog += Math.abs(a.y-p.y) < 2 ? ' L'+p.x.toFixed(1)+' '+p.y.toFixed(1)
+        : ' C'+a.x.toFixed(1)+' '+my.toFixed(1)+' '+p.x.toFixed(1)+' '+my.toFixed(1)+' '+p.x.toFixed(1)+' '+p.y.toFixed(1); }
+  }
+  svg.innerHTML =
+    '<path d="'+d+'" fill="none" stroke="rgba(200,145,47,.26)" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>' +
+    (cut > 0 ? '<path d="'+prog+'" fill="none" stroke="rgba(242,214,143,.75)" stroke-width="2.5" stroke-linecap="round"/>' : '');
+}
+
+const tipSeen = {};
+let tipToken = 0;
+function clearToasts(){
+  tipToken++;
+  const w = document.getElementById('toasts'); if(w) w.innerHTML = '';
+}
+function later(fn, ms){
+  const tok = tipToken;
+  return setTimeout(()=>{ if(tok === tipToken) fn(); }, ms);
+}
+function toast(html, ms){
+  const wrap = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = 'toast'; el.innerHTML = html;
+  wrap.appendChild(el);
+  setTimeout(()=>{ el.classList.add('out'); setTimeout(()=>el.remove(), 340); }, ms || 3400);
+}
+
+function showIntro(i){
+  const L = LEVELS[i];
+  const cogs = (L.map.join('').match(/o/g) || []).length;
+  document.getElementById('introK').textContent = 'Chapter ' + ROMAN[chapterIndex(L.chapter)];
+  document.getElementById('introT').textContent = L.name;
+  document.getElementById('introP').textContent = 'par ' + fmt(L.par).replace(/\.\d$/,'') + ' \u00b7 ' + cogs + ' cogs';
+  const el = document.getElementById('intro');
+  el.classList.add('on');
+  clearTimeout(showIntro._t);
+  showIntro._t = setTimeout(()=>el.classList.remove('on'), 1150);
 }
 
 function renderShop(){
@@ -236,7 +371,7 @@ function renderShop(){
     const has = owned.indexOf(sk.id) >= 0;
     const on = cur === sk.id;
     const c = sk.cols;
-    html += '<div class="shop-row">'
+    html += '<div class="skin'+(on?' on':'')+'">'
       + '<span class="swatch" style="background:radial-gradient(circle at 34% 30%,'+c[0]+','+c[1]+' 40%,'+c[2]+' 78%,'+c[3]+')"></span>'
       + '<span class="nm">'+sk.name+'<small>'+sk.hint+'</small></span>';
     if(on) html += '<button class="buy worn" disabled>Worn</button>';
@@ -256,11 +391,24 @@ function startGame(){
 
 function loadAndPlay(i){
   if(!Save.unlocked(i)) return;
-  Audio.click();
+  Audio.init(); Audio.resume(); Audio.click();
   showOverlay(null);
+  document.getElementById('ovHome').classList.remove('on');
+  document.body.classList.add('playing');
   G.phase = 'playing';
+  clearToasts();
   loadLevel(i);
   Elf.stars(Save.data.stars[i]|0);
+  showIntro(i);
+  const L = LEVELS[i];
+  if(i !== 0 && !(Save.data.stars[i] > 0) && L.tip && !tipSeen[i]){
+    tipSeen[i] = true;
+    later(()=>{ if(G.phase==='playing'||G.phase==='paused') toast('<b>Mind</b> '+L.tip, 4600); }, 1500);
+  }
+  if(i === 0 && !(Save.data.stars[0] > 0)){
+    later(()=>toast('Steer with the pointer. The marble follows your hand.', 4400), 2200);
+    later(()=>toast('Take every cog, then roll into the hatch.', 4400), 6300);
+  }
 }
 
 function completeLevel(){
@@ -272,6 +420,8 @@ function completeLevel(){
   else if(t <= L.par*1.45) s = 2;
   const before = Save.data.stars[G.level]|0;
   Save.data.stars[G.level] = Math.max(before, s);
+  const bt = Save.data.times[G.level] || 0;
+  Save.data.times[G.level] = bt > 0 ? Math.min(bt, t) : t;
   Save.data.brass += G.collected + 5 + (s === 3 ? 10 : 0);
   Save.flush();
   Audio.win();
@@ -305,7 +455,8 @@ function endGame(){
   G.phase = 'end';
   const total = Save.totalStars;
   document.getElementById('endStars').textContent = total;
-  document.getElementById('endTime').textContent = fmt(G.time).replace(/\.\d$/,'');
+  const sum = Save.data.times.reduce((a,b)=>a+b,0) || G.time;
+  document.getElementById('endTime').textContent = fmt(sum).replace(/\.\d$/,'');
   document.getElementById('endTag').textContent =
     total >= 30 ? 'Nothing left but polishing.' :
     total >= 20 ? 'A tidy piece of work.' : 'Room to wind it tighter.';
@@ -396,9 +547,10 @@ document.getElementById('playBtn').addEventListener('click', ()=>{ Audio.init();
 document.getElementById('nextBtn').addEventListener('click', nextLevel);
 document.getElementById('resumeBtn').addEventListener('click', togglePause);
 document.getElementById('pauseBtn').addEventListener('click', togglePause);
-document.getElementById('restartBtn').addEventListener('click', ()=>{ Audio.click(); showOverlay(null); loadLevel(G.level); G.phase='playing'; });
+document.getElementById('restartBtn').addEventListener('click', ()=>{ Audio.click(); showOverlay(null); document.body.classList.add('playing'); loadLevel(G.level); G.phase='playing'; });
 document.getElementById('menuBtn').addEventListener('click', ()=>{ Audio.click(); openHome(); });
 document.getElementById('againBtn').addEventListener('click', ()=>{ Audio.click(); openHome(); });
+document.getElementById('againRetry').addEventListener('click', ()=>{ Audio.click(); loadAndPlay(0); });
 document.getElementById('clearHome').addEventListener('click', ()=>{ Audio.click(); openHome(); });
 
 document.getElementById('lvGrid').addEventListener('click', e=>{
@@ -428,6 +580,7 @@ document.getElementById('muteBtn').addEventListener('click', ()=>{
   if(Audio.master) Audio.master.gain.value = Audio.muted ? 0 : 0.5;
   document.getElementById('wave1').style.opacity = Audio.muted ? 0.15 : 1;
   document.getElementById('wave2').style.opacity = Audio.muted ? 0.15 : 1;
+  Audio.roll(0, false);
   if(!Audio.muted) Audio.click();
 });
 
@@ -461,10 +614,8 @@ function frame(now){
     Elf.time();
   } else if(G.phase === 'falling'){
     G.fallT += dt;
-    G.ball.scale = Math.max(0, 1 - G.fallT*1.8);
-    if(G.fallT > 0.5){
-      const pen = G.fallReason === 'spike' ? 3 : 2;
-      G.time += pen;
+    G.ball.scale = Math.max(0, 1 - G.fallT*3.4);
+    if(G.fallT > 0.30){
       resetBall(false);
       G.phase = 'playing';
     }
@@ -491,6 +642,9 @@ function frame(now){
 
   if(G.ball.scale < 1 && G.phase === 'playing') G.ball.scale = Math.min(1, G.ball.scale + dt*3.2);
 
+  const b = G.ball;
+  Audio.roll(G.phase === 'playing' ? Math.hypot(b.vx, b.vy) : 0, G.phase === 'playing' && b.alive);
+
   draw();
 }
 
@@ -504,8 +658,15 @@ G.phase = 'home';
 renderHome();
 document.getElementById('ovHome').classList.add('on');
 requestAnimationFrame(frame);
+requestAnimationFrame(drawPath);
+setTimeout(()=>{
+  const boot = document.getElementById('boot');
+  if(boot) boot.classList.add('gone');
+}, 620);
+window.addEventListener('resize', ()=>{ if(G.phase === 'home') requestAnimationFrame(drawPath); });
 
-window.__cogsworth = { G, loadLevel, buildBoard, startGame, openHome, Save, SKINS, LEVELS };
+window.__cogsworth = { G, loadLevel, buildBoard, startGame, openHome, Save, SKINS, LEVELS,
+  completeLevel, nextLevel, endGame, loadAndPlay, togglePause };
 })();
 </script>
 </body>

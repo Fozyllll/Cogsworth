@@ -10,11 +10,11 @@ const { chromium } = require('playwright');
   // static board check
   await p.evaluate(()=>{document.querySelectorAll('.overlay,.home').forEach(o=>o.classList.remove('on'));__cogsworth.G.phase='playing';__cogsworth.loadLevel(0);});
   await p.mouse.move(1260, 420); await p.waitForTimeout(600);
-  await p.screenshot({path:'board-a.png'});
+  await p.screenshot({path:__dirname+'/shots/board-a.png'});
   await p.mouse.move(20, 420); await p.waitForTimeout(600);
-  await p.screenshot({path:'board-b.png'});
+  await p.screenshot({path:__dirname+'/shots/board-b.png'});
   await p.mouse.move(640, 100); await p.waitForTimeout(600);
-  await p.screenshot({path:'board-c.png'});
+  await p.screenshot({path:__dirname+'/shots/board-c.png'});
 
   // gate passage when open
   await p.evaluate(()=>{document.querySelectorAll('.overlay,.home').forEach(o=>o.classList.remove('on'));__cogsworth.G.phase='playing';__cogsworth.loadLevel(4);});
@@ -52,7 +52,7 @@ const { chromium } = require('playwright');
   await p.waitForTimeout(900);
   st = await p.evaluate(()=>({phase:__cogsworth.G.phase, stars:__cogsworth.Save.data.stars, brass:__cogsworth.Save.data.brass}));
   console.log('clear ->', JSON.stringify(st));
-  await p.screenshot({path:'t-clear.png'});
+  await p.screenshot({path:__dirname+'/shots/t-clear.png'});
 
   // persistence
   await p.reload(); await p.waitForTimeout(500);

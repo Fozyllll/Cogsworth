@@ -29,6 +29,6 @@ const { chromium } = require('playwright');
     console.log('round', round, JSON.stringify(res), 'elapsed', ((Date.now()-t0)/1000).toFixed(1));
     if(res.phase==='clear'){ await p.click('#nextBtn'); await p.waitForTimeout(400); }
   }
-  await p.screenshot({path:'shot-bot.png'});
+  await p.screenshot({path:__dirname+'/shots/shot-bot.png'});
   await b.close();
 })();

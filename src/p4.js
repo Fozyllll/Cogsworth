@@ -22,6 +22,17 @@ function updateEntities(dt){
   for(const f of G.fakes){
     if(f.shut){ f.t += dt; G.dynWalls.push({x:f.x-EXIT_R, y:f.y-EXIT_R, w:EXIT_R*2, h:EXIT_R*2}); }
   }
+  for(const p of G.presses){
+    const st = pressState(p);
+    p.drop = st.drop;
+    if(st.drop > 0.92 && !p.hit){
+      p.hit = true; p.slam = 1; Audio.piston();
+      ring(p.x, p.y, 'rgba(120,120,112,.55)', CELL*0.44, 26, 0.45);
+      if(Math.hypot(G.ball.x-p.x, G.ball.y-p.y) < 120) G.shake = Math.max(G.shake, 4);
+    }
+    if(st.drop < 0.2) p.hit = false;
+    if(p.slam > 0) p.slam = Math.max(0, p.slam - dt*3.2);
+  }
   for(const tr of G.traps){
     if(tr.cool > 0) tr.cool -= dt;
     if(tr.open){
@@ -52,45 +63,130 @@ function spikeAt(c,r){
 
 function drawSpikes(g, s){
   const X = s.x-CELL/2, Y = s.y-CELL/2, S = CELL;
-  const openT = !spikeAt(s.c,s.r-1), openB = !spikeAt(s.c,s.r+1);
-  const openL = !spikeAt(s.c-1,s.r), openR = !spikeAt(s.c+1,s.r);
 
-  // a quiet bed of needles
-  g.fillStyle = 'rgba(112,120,110,.05)';
-  g.fillRect(X, Y, S, S);
+  // a soft stain in the paper, no frame
+  const bg = g.createRadialGradient(s.x, s.y, 2, s.x, s.y, S*0.72);
+  bg.addColorStop(0,'rgba(110,94,60,.075)');
+  bg.addColorStop(.72,'rgba(110,94,60,.035)');
+  bg.addColorStop(1,'rgba(110,94,60,0)');
+  g.fillStyle = bg;
+  g.fillRect(X-2, Y-2, S+4, S+4);
 
-  for(const [dx,dy,rot] of [[-8,-7,-0.05],[8,-7,0.05],[-8,7,-0.07],[8,7,0.07]]){
+  const pins = [[-9,-8,-0.06],[9,-8,0.06],[-9,8,-0.09],[9,8,0.09],[0,0.5,0.01]];
+  for(const [dx,dy,rot] of pins){
     g.save();
     g.translate(s.x+dx, s.y+dy+4.6);
     g.rotate(rot);
-    const h = 13.4, hw = 2.7;
+    const h = 9.6, hw = 1.85;
 
     g.beginPath();
-    g.moveTo(-hw*1.7, 1.5); g.lineTo(hw*1.7, 1.5); g.lineTo(0.4, -h+3.5);
-    g.closePath(); g.fillStyle = 'rgba(50,40,20,.12)'; g.fill();
+    g.ellipse(0, 0.9, hw*2.05, 1.9, 0, 0, TAU);
+    g.fillStyle = 'rgba(86,70,36,.10)'; g.fill();
 
     g.beginPath();
-    g.moveTo(-hw, 0.6); g.lineTo(hw, 0.6); g.lineTo(0.2, -h);
+    g.moveTo(-hw, 0.4); g.lineTo(hw, 0.4); g.lineTo(0.1, -h);
     g.closePath();
-    const lg = g.createLinearGradient(-hw, 0, hw, -h*0.6);
-    lg.addColorStop(0,'#9aa59d'); lg.addColorStop(0.42,'#e8ece2'); lg.addColorStop(1,'#87938b');
+    const lg = g.createLinearGradient(-hw, 0, hw, -h*0.7);
+    lg.addColorStop(0,'#b39258'); lg.addColorStop(0.42,'#f7ebc9'); lg.addColorStop(1,'#a4844c');
     g.fillStyle = lg; g.fill();
-    g.strokeStyle = 'rgba(58,66,58,.3)'; g.lineWidth = 0.55; g.stroke();
+    g.strokeStyle = 'rgba(96,76,36,.22)'; g.lineWidth = 0.4; g.stroke();
 
     g.beginPath();
-    g.moveTo(-hw*0.55, 0); g.lineTo(-hw*0.05, 0); g.lineTo(0.15, -h*0.72); g.lineTo(-hw*0.3, -h*0.5);
-    g.closePath(); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+    g.moveTo(-hw*0.42, 0.2); g.lineTo(0, 0.2); g.lineTo(0.1, -h*0.7); g.lineTo(-hw*0.22, -h*0.46);
+    g.closePath(); g.fillStyle = 'rgba(255,253,240,.6)'; g.fill();
     g.restore();
   }
-
-  const rim = new Path2D(); const o = 0.5;
-  if(openT){ rim.moveTo(X, Y+o); rim.lineTo(X+S, Y+o); }
-  if(openB){ rim.moveTo(X, Y+S-o); rim.lineTo(X+S, Y+S-o); }
-  if(openL){ rim.moveTo(X+o, Y); rim.lineTo(X+o, Y+S); }
-  if(openR){ rim.moveTo(X+S-o, Y); rim.lineTo(X+S-o, Y+S); }
-  g.lineWidth = 1; g.strokeStyle = 'rgba(96,86,60,.16)'; g.stroke(rim);
 }
 
+const PRESS_P = 3.2;
+function pressState(p){
+  const t = (G.elapsed + p.ph*PRESS_P) % PRESS_P;
+  let drop = 0, warn = 0;
+  if(t >= 2.14 && t < 2.50) warn = (t-2.14)/0.36;
+  else if(t >= 2.50 && t < 2.60){ warn = 1; drop = (t-2.50)/0.10; }
+  else if(t >= 2.60 && t < 2.94){ warn = 1; drop = 1; }
+  else if(t >= 2.94 && t < 3.12){ drop = 1-(t-2.94)/0.18; warn = Math.max(0, 1-(t-2.94)/0.42); }
+  return { t, drop: clamp(drop,0,1), warn, lethal: drop > 0.6 };
+}
+
+function drawPress(g, p){
+  const st = pressState(p);
+  const d = st.drop, warn = st.warn;
+  const S = CELL - 7;                 // socket plate size
+  const sx = p.x - S/2, sy = p.y - S/2;
+
+  g.save();
+  g.fillStyle = 'rgba(58,50,34,.16)';
+  roundRect(g, sx+2, sy+3, S, S, 6); g.fill();
+
+  // socket plate
+  const bg = g.createLinearGradient(sx, sy, sx, sy+S);
+  bg.addColorStop(0, '#cfc6ae'); bg.addColorStop(.55, '#bcb29a'); bg.addColorStop(1, '#a89e86');
+  g.fillStyle = bg;
+  roundRect(g, sx, sy, S, S, 6); g.fill();
+  g.lineWidth = 1.6; g.strokeStyle = 'rgba(86,74,52,.55)';
+  roundRect(g, sx, sy, S, S, 6); g.stroke();
+  g.lineWidth = 1; g.strokeStyle = 'rgba(255,250,232,.5)';
+  roundRect(g, sx+1.8, sy+1.8, S-3.6, S-3.6, 5); g.stroke();
+
+  // corner bolts
+  for(const c of [[3.6,3.6],[S-3.6,3.6],[3.6,S-3.6],[S-3.6,S-3.6]]){
+    const bx = sx+c[0], by = sy+c[1];
+    g.fillStyle = 'rgba(20,18,12,.5)';
+    g.beginPath(); g.arc(bx+.5, by+.5, 2.1, 0, TAU); g.fill();
+    g.fillStyle = '#b8893c';
+    g.beginPath(); g.arc(bx, by, 1.9, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(246,224,166,.75)';
+    g.beginPath(); g.arc(bx-.5, by-.6, .8, 0, TAU); g.fill();
+  }
+
+  // ram
+  const k = 0.55 + 0.45*d;            // scale of the ram inside the socket
+  const r = (S-9)/2 * k;
+  const cy = p.y - (1-d)*2.2;
+  if(d > 0.02){
+    g.fillStyle = 'rgba(18,16,10,'+(0.16+0.24*d)+')';
+    roundRect(g, p.x-r+1.5, cy-r+2.5, r*2, r*2, 4.5); g.fill();
+  }
+  const rg = g.createLinearGradient(p.x-r, cy-r, p.x+r, cy+r);
+  rg.addColorStop(0,'#8e8d82'); rg.addColorStop(.32,'#6d6c63');
+  rg.addColorStop(.74,'#4b4a43'); rg.addColorStop(1,'#37362f');
+  g.fillStyle = rg;
+  roundRect(g, p.x-r, cy-r, r*2, r*2, 4.5); g.fill();
+  g.lineWidth = 1.4; g.strokeStyle = 'rgba(26,24,16,.62)';
+  roundRect(g, p.x-r, cy-r, r*2, r*2, 4.5); g.stroke();
+  g.lineWidth = 1; g.strokeStyle = 'rgba(246,238,214,'+(0.10+0.22*d)+')';
+  roundRect(g, p.x-r+1.4, cy-r+1.4, r*2-2.8, r*2-2.8, 3.5); g.stroke();
+
+  // stamped gear mark on the ram
+  if(d > 0.25){
+    g.globalAlpha = 0.22 + 0.28*d;
+    g.strokeStyle = '#20201a'; g.lineWidth = 1.1;
+    g.beginPath(); g.arc(p.x, cy, r*0.42, 0, TAU); g.stroke();
+    for(let i=0;i<8;i++){
+      const a = i*TAU/8;
+      g.beginPath();
+      g.moveTo(p.x+Math.cos(a)*r*0.42, cy+Math.sin(a)*r*0.42);
+      g.lineTo(p.x+Math.cos(a)*r*0.6, cy+Math.sin(a)*r*0.6);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // warning ring on the floor
+  if(warn > 0.01){
+    g.globalAlpha = warn*0.55;
+    g.strokeStyle = C.rust; g.lineWidth = 2;
+    roundRect(g, sx-1.5, sy-1.5, S+3, S+3, 7); g.stroke();
+    g.globalAlpha = warn*0.12;
+    g.fillStyle = C.rust;
+    roundRect(g, sx-1.5, sy-1.5, S+3, S+3, 7); g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(168,73,47,'+(warn*0.5)+')'; g.lineWidth = 1;
+    g.beginPath(); g.arc(p.x, cy, r+4+ (1-warn)*5, 0, TAU); g.stroke();
+  }
+  g.restore();
+}
 function drawGate(g, gate){
   const o = gateOpenness(gate);
   const t = gatePhase(gate);
@@ -281,6 +377,8 @@ function draw(){
   for(const tr of G.traps) drawTrap(ctx, tr);
   // spikes
   for(const s of G.spikes) drawSpikes(ctx, s);
+  // presses
+  for(const p of G.presses) drawPress(ctx, p);
   // gates
   for(const g of G.gates) drawGate(ctx, g);
   // fakes

@@ -17,12 +17,12 @@ const { chromium } = require('playwright');
   }
   const s1 = await p.evaluate(()=>({c:__cogsworth.G.collected, open:__cogsworth.G.exit.open}));
   console.log('after cogs', JSON.stringify(s1));
-  await p.screenshot({path:'shot-open.png'});
+  await p.screenshot({path:__dirname+'/shots/shot-open.png'});
   await p.evaluate(()=>{ const G=__cogsworth.G; G.ball.x=G.exit.x; G.ball.y=G.exit.y; });
   await p.waitForTimeout(900);
   const s2 = await p.evaluate(()=>({phase:__cogsworth.G.phase, stars:__cogsworth.G.stars}));
   console.log('after exit', JSON.stringify(s2));
-  await p.screenshot({path:'shot-clear.png'});
+  await p.screenshot({path:__dirname+'/shots/shot-clear.png'});
   await p.click('#nextBtn'); await p.waitForTimeout(500);
   console.log('level now', await p.evaluate(()=>__cogsworth.G.level));
 
@@ -39,7 +39,7 @@ const { chromium } = require('playwright');
   const m = await b.newPage({ viewport:{width:844,height:390}, isMobile:true, hasTouch:true, deviceScaleFactor:2 });
   await m.goto('file://'+__dirname+'/../index.html');
   await m.waitForTimeout(400);
-  await m.screenshot({path:'shot-mobile.png'});
+  await m.screenshot({path:__dirname+'/shots/shot-mobile.png'});
   console.log('ERRORS', errs.join('|')||'none');
   await b.close();
 })();

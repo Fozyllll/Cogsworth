@@ -6,7 +6,7 @@ function loadLevel(i){
   const L = LEVELS[i];
   G.level = i;
   G.walls = []; G.cogs = []; G.holes = [];
-  G.spikes = []; G.gates = []; G.traps = []; G.fakes = [];
+  G.spikes = []; G.gates = []; G.traps = []; G.fakes = []; G.presses = [];
   G.collected = 0; G.totalCogs = 0;
   G.time = 0; G.elapsed = 0; G.deaths = 0;
   G.exitAnim = 0; G.particles.length = 0; G.rings.length = 0; G.toasts.length = 0;
@@ -27,6 +27,7 @@ function loadLevel(i){
       else if(ch === '=') G.gates.push({x:BX+c*CELL, y:BY+r*CELL, w:CELL, h:CELL, c, r, ph:((c*7+r*5)%6)/6});
       else if(ch === '*') G.traps.push({x,y,c,r, open:false, t:0, cool:0, slam:0});
       else if(ch === '?') G.fakes.push({x,y, shut:false, t:0});
+      else if(ch === '!') G.presses.push({x,y,c,r, ph:((c*3+r*5)%7)/7, slam:0});
     }
   }
   G.exit.open = false;
@@ -164,16 +165,43 @@ function buildBoard(){
   for(const w of inner) t.fillRect(w.x+0.5, w.y+0.5, w.w, w.h);
   t.restore();
 
-  t.fillStyle = '#677974';
+  t.fillStyle = '#767768';
   for(const w of inner) t.fillRect(w.x, w.y, w.w, w.h);
 
-  t.fillStyle = '#3c4844';
+  t.save();
+  t.beginPath();
+  for(const w of inner) t.rect(w.x, w.y, w.w, w.h);
+  t.clip();
+  const wg = t.createLinearGradient(0, BY, 0, BY+BH);
+  wg.addColorStop(0,'rgba(255,252,238,.16)'); wg.addColorStop(.55,'rgba(255,250,232,.02)');
+  wg.addColorStop(1,'rgba(28,28,20,.22)');
+  t.fillStyle = wg; t.fillRect(BX, BY, BW, BH);
+  t.restore();
+
   for(const w of inner){
-    if(!isWall(w.c, w.r+1)) t.fillRect(w.x, w.y+w.h-10, w.w, 10);
+    if(!isWall(w.c, w.r+1)){
+      const sg = t.createLinearGradient(0, w.y+w.h-12, 0, w.y+w.h);
+      sg.addColorStop(0,'rgba(52,54,44,0)'); sg.addColorStop(1,'#43453a');
+      t.fillStyle = sg; t.fillRect(w.x, w.y+w.h-12, w.w, 12);
+    }
   }
-  t.fillStyle = 'rgba(40,50,47,.45)';
+
+  // brass rivets only on the outer corners of a wall body
+  const near = (w, dc, dr) => inner.some(o => o.c===w.c+dc && o.r===w.r+dr);
   for(const w of inner){
-    if(!isWall(w.c+1, w.r)) t.fillRect(w.x+w.w-3, w.y, 3, w.h);
+    const pts = [];
+    if(!near(w,0,-1) && !near(w,-1,0)) pts.push([w.x+5.5, w.y+5.5]);
+    if(!near(w,0,-1) && !near(w,1,0))  pts.push([w.x+w.w-5.5, w.y+5.5]);
+    if(!near(w,0,1) && !near(w,-1,0))  pts.push([w.x+5.5, w.y+w.h-5.5]);
+    if(!near(w,0,1) && !near(w,1,0))   pts.push([w.x+w.w-5.5, w.y+w.h-5.5]);
+    for(const [rx, ry] of pts){
+      t.fillStyle = 'rgba(32,28,18,.35)';
+      t.beginPath(); t.arc(rx+.5, ry+.7, 2.2, 0, TAU); t.fill();
+      t.fillStyle = 'rgba(206,168,96,.92)';
+      t.beginPath(); t.arc(rx, ry, 1.9, 0, TAU); t.fill();
+      t.fillStyle = 'rgba(255,238,196,.8)';
+      t.beginPath(); t.arc(rx-.5, ry-.6, .8, 0, TAU); t.fill();
+    }
   }
 
   const lit = new Path2D(), dark = new Path2D();
@@ -185,8 +213,8 @@ function buildBoard(){
     if(!isWall(w.c+1, w.r)){ dark.moveTo(x+ww-1, y); dark.lineTo(x+ww-1, y+hh); }
   }
   t.lineCap='butt'; t.lineJoin='round';
-  t.lineWidth = 1.6; t.strokeStyle = 'rgba(168,190,183,.55)'; t.stroke(lit);
-  t.lineWidth = 1.6; t.strokeStyle = 'rgba(18,26,24,.75)'; t.stroke(dark);
+  t.lineWidth = 1.6; t.strokeStyle = 'rgba(226,228,206,.55)'; t.stroke(lit);
+  t.lineWidth = 1.6; t.strokeStyle = 'rgba(32,30,20,.7)'; t.stroke(dark);
 
   t.save();
   t.beginPath();
@@ -233,7 +261,7 @@ function resize(){
   canvas.height = Math.floor(ch*dpr);
   canvas.style.width = cw+'px';
   canvas.style.height = ch+'px';
-  scale = Math.min(cw/W, ch/H);
+  scale = Math.min(cw/W, (ch - (ch < 560 ? 8 : 0))/H);
   offX = (cw - W*scale)/2;
   offY = (ch - H*scale)/2;
   const hud = document.getElementById('hud');

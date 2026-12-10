@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
       __cogsworth.G.phase='playing'; __cogsworth.loadLevel(i);
     }, i);
     await p.waitForTimeout(600);
-    await p.screenshot({path:'t-'+name+'.png'});
+    await p.screenshot({path:__dirname+'/shots/t-'+name+'.png'});
   }
   console.log('errs', JSON.stringify(errs));
   await b.close();
