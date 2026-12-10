@@ -1,0 +1,5 @@
+# generated screenshots from the QA scripts
+qa/*.png
+*.png
+__pycache__/
+.DS_Store

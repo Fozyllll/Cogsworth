@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Cogsworth — a clockwork labyrinth</title>
+<style>
+  :root{
+    --paper:#f4eee0;
+    --paper-2:#ece2cd;
+    --desk:#c8bca2;
+    --ink:#211f1b;
+    --ink-soft:#3a362d;
+    --muted:#7c7364;
+    --brass:#c8912f;
+    --brass-hi:#f2d68f;
+    --teal:#2f7d74;
+    --rust:#a8492f;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --sans:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--desk);}
+  body{
+    font-family:var(--sans); color:var(--ink);
+    -webkit-tap-highlight-color:transparent; user-select:none; touch-action:none;
+  }
+  #game{display:block;width:100vw;height:100vh;touch-action:none;cursor:crosshair}
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:fixed; left:0; top:0; width:0; height:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 14px; gap:12px; pointer-events:none;
+    font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+  }
+  #hud .left,#hud .right{display:flex;align-items:center;gap:10px;pointer-events:auto}
+  #hud .mid{display:flex;align-items:center;gap:7px;color:var(--ink-soft);letter-spacing:.06em}
+  #hud b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  #hud .time{font-variant-numeric:tabular-nums;font-size:13px;letter-spacing:.04em;color:var(--ink-soft);min-width:64px;text-align:right}
+  .hud-btn{
+    pointer-events:auto;border:0;background:none;padding:6px;margin:0;cursor:pointer;
+    color:var(--ink-soft);display:grid;place-items:center;border-radius:6px;opacity:.75;
+    transition:opacity .15s ease, background .15s ease;
+  }
+  .hud-btn:hover{opacity:1;background:rgba(33,31,27,.06)}
+  .hud-btn svg{display:block}
+  #stars{display:flex;gap:3px;align-items:center}
+
+  /* ---------- Overlays ---------- */
+  .overlay{
+    position:fixed; inset:0; display:none; place-items:center;
+    background:rgba(32,27,18,.34); padding:20px; z-index:20;
+    overflow:auto;
+  }
+  .overlay.on{display:grid}
+  .card{
+    background:var(--paper); border:1px solid var(--ink); border-radius:10px;
+    box-shadow:0 18px 40px rgba(35,28,14,.28), 0 2px 0 rgba(255,255,255,.6) inset;
+    padding:30px 32px 26px; width:100%; max-width:430px; text-align:center; position:relative;
+  }
+  .card.wide{max-width:560px}
+  .card:after{
+    content:"";position:absolute;inset:7px;border:1px solid rgba(33,31,27,.16);
+    border-radius:6px;pointer-events:none;
+  }
+  .eyebrow{font-size:10.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;}
+  h1{font-family:var(--serif); font-weight:500; letter-spacing:.01em; font-size:clamp(38px,9vw,56px); line-height:.95; margin:0 0 6px;}
+  h2{font-family:var(--serif); font-weight:500; font-size:30px; margin:0 0 4px;}
+  .tag{font-family:var(--serif);font-style:italic;font-size:16px;color:var(--muted);margin:0 0 22px}
+  p{margin:0 0 14px;font-size:14px;line-height:1.5;color:var(--ink-soft)}
+  .rule{height:1px;background:rgba(33,31,27,.16);margin:20px 0 18px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    background:var(--ink);color:var(--paper);border:1px solid var(--ink);
+    border-radius:6px;padding:13px 26px;font-family:var(--sans);font-size:13px;
+    letter-spacing:.16em;text-transform:uppercase;font-weight:600;cursor:pointer;
+    transition:transform .1s ease, box-shadow .1s ease; box-shadow:0 2px 0 rgba(0,0,0,.18);
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(1px);box-shadow:none}
+  .btn.ghost{background:transparent;color:var(--ink);box-shadow:none;border-color:rgba(33,31,27,.35)}
+  .btn.sm{padding:9px 16px;font-size:11px;letter-spacing:.14em}
+  .btn[disabled]{opacity:.4;cursor:default;transform:none}
+  .kbd{display:flex;gap:18px;justify-content:center;margin-top:18px;font-size:11px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .kbd span{display:flex;align-items:center;gap:6px}
+  .key{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 5px;
+    border:1px solid rgba(33,31,27,.35);border-radius:4px;font-size:10px;color:var(--ink-soft)}
+  .stat-row{display:flex;justify-content:center;gap:26px;margin:16px 0 6px}
+  .stat b{display:block;font-family:var(--serif);font-size:26px;font-weight:500;line-height:1}
+  .stat span{display:block;font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+  .bigstars{display:flex;justify-content:center;gap:10px;margin:18px 0 4px}
+  .note{font-size:11.5px;color:var(--muted);letter-spacing:.02em;margin-top:14px}
+
+  /* ---------- Home screen ---------- */
+  .home{
+    position:fixed; inset:0; display:none; z-index:25; overflow:hidden;
+    background:
+      radial-gradient(90% 65% at 50% -8%, #fffdf4 0%, #f7eed8 42%, #ecdcbb 76%, #dcc79f 100%);
+  }
+  .home.on{display:block}
+  .home::after{
+    content:''; position:absolute; inset:0; pointer-events:none;
+    box-shadow:inset 0 0 140px rgba(94,68,24,.22), inset 0 -30px 60px rgba(94,68,24,.12);
+  }
+  .home-in{
+    position:absolute; inset:0; display:grid; z-index:2;
+    grid-template-columns:minmax(0,1fr) clamp(300px,25vw,372px);
+    gap:clamp(10px,1.4vw,20px);
+    padding:clamp(10px,2vh,22px) clamp(12px,1.8vw,24px);
+  }
+  .home-main{
+    display:flex; flex-direction:column; justify-content:center; min-width:0;
+    width:100%; max-width:560px; margin:0 auto;
+    gap:clamp(8px,1.5vh,15px);
+  }
+
+  .brand{display:flex; align-items:center; gap:clamp(10px,1.4vw,16px)}
+  .brand .gear{width:clamp(40px,6.4vh,64px); height:clamp(40px,6.4vh,64px); flex:0 0 auto;
+    filter:drop-shadow(0 3px 3px rgba(80,54,10,.35))}
+  .brand h1{
+    font-family:var(--serif); font-weight:600; margin:0; line-height:.92;
+    font-size:clamp(32px,6vh,58px); color:#2b2113;
+    text-shadow:0 2px 0 rgba(255,255,255,.8), 0 6px 14px rgba(120,84,24,.22);
+  }
+  .brand .tag{margin:2px 0 0; font-family:var(--serif); font-style:italic;
+    font-size:clamp(12px,1.9vh,16px); color:#6f5f42}
+
+  .play{
+    align-self:flex-start; min-width:clamp(180px,21vw,240px);
+    margin:clamp(2px,0.8vh,8px) 0 0;
+    padding:clamp(11px,1.9vh,18px) clamp(24px,3vw,40px);
+    border-radius:15px; border:3px solid #6b4a12; cursor:pointer;
+    background:linear-gradient(180deg,#ffe6a2 0%,#f5bc4c 44%,#dd9820 100%);
+    color:#3b2905; font-family:var(--sans); font-weight:900;
+    font-size:clamp(13px,2.05vh,17px); letter-spacing:.17em; text-transform:uppercase;
+    box-shadow:0 6px 0 #7a5715, 0 12px 22px rgba(92,62,12,.28),
+               inset 0 2px 0 rgba(255,255,255,.9), inset 0 -5px 10px rgba(150,96,12,.35);
+    transition:transform .07s ease, box-shadow .07s ease;
+  }
+  .play:hover{filter:brightness(1.04)}
+  .play:active{transform:translateY(4px);
+    box-shadow:0 2px 0 #7a5715, 0 5px 10px rgba(92,62,12,.25),
+               inset 0 2px 0 rgba(255,255,255,.85), inset 0 -3px 8px rgba(150,96,12,.35)}
+  .play small{display:block; font-size:9.5px; letter-spacing:.16em; opacity:.62; margin-top:3px; font-weight:700}
+
+  .lv-head{display:flex; align-items:center; justify-content:space-between;
+    gap:12px; width:100%; margin-top:clamp(2px,0.8vh,8px)}
+  .lv-head > span{font-size:10px; font-weight:800; letter-spacing:.2em;
+    text-transform:uppercase; color:#7d6942}
+  .chippill{display:flex; align-items:center; gap:6px; padding:4px 12px; border-radius:999px;
+    background:linear-gradient(180deg,#3d3020,#241b10); border:2px solid #8a6a2e;
+    color:#f8ebd0; font-size:10.5px; font-weight:800; letter-spacing:.1em;
+    box-shadow:0 2px 0 #150f06, inset 0 1px 0 rgba(255,255,255,.15)}
+
+  .nodes{display:grid; grid-template-columns:repeat(6,1fr);
+    gap:clamp(6px,1.15vh,13px); width:100%}
+  .node{
+    position:relative; aspect-ratio:1; border-radius:50%; border:3px solid #b7934a; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    padding:0 0 6px;
+    background:radial-gradient(circle at 36% 26%, #fffdf6 0%, #f8eed6 55%, #e6d3a9 100%);
+    color:#54401a; font-family:var(--sans); font-weight:900;
+    font-size:clamp(15px,2.6vh,26px); line-height:1;
+    box-shadow:0 4px 0 #8d6c27, 0 7px 12px rgba(90,64,16,.2), inset 0 2px 3px rgba(255,255,255,.95);
+    transition:transform .08s ease, box-shadow .08s ease, filter .1s ease;
+  }
+  .node:hover{transform:translateY(-2px); filter:brightness(1.03)}
+  .node:active{transform:translateY(3px); box-shadow:0 1px 0 #8d6c27, inset 0 2px 4px rgba(90,64,16,.3)}
+  .node .nstars{display:flex; gap:3px; height:6px; margin-top:2px}
+  .node .nstars i{width:5px; height:5px; border-radius:50%; background:rgba(90,64,16,.16)}
+  .node .nstars i.on{background:#e0a12a; box-shadow:0 0 3px rgba(224,161,42,.8)}
+  .node.locked{
+    border-color:#b3a68d; color:#9a8f7c; cursor:default;
+    background:linear-gradient(180deg,#e8e0d0,#d3c9b6);
+    box-shadow:0 4px 0 #a89b83, inset 0 2px 3px rgba(255,255,255,.7);
+  }
+  .node.locked:hover{transform:none; filter:none}
+  .node.locked:active{transform:none}
+  .node.locked .nstars{display:none}
+  .node.locked svg{width:38%; height:38%; opacity:.75}
+  .node.now{border-color:#f0b53c; box-shadow:0 4px 0 #8d6c27, 0 0 0 4px rgba(240,181,60,.35),
+    0 7px 14px rgba(90,64,16,.22), inset 0 2px 3px rgba(255,255,255,.95)}
+  .node.now::after{
+    content:''; position:absolute; inset:-9px; border-radius:50%;
+    border:2px solid rgba(240,181,60,.55); animation:pulse 2.4s ease-out infinite;
+  }
+  @keyframes pulse{0%{transform:scale(.94);opacity:.9}70%{transform:scale(1.12);opacity:0}100%{opacity:0}}
+
+  .hints{display:grid; gap:clamp(2px,0.7vh,6px); margin:clamp(2px,0.7vh,8px) 0 0; max-width:560px}
+  .hints div{font-size:clamp(10.5px,1.5vh,12px); color:#5f5238; line-height:1.35; display:flex; gap:9px}
+  .hints b{flex:0 0 62px; font-weight:900; font-size:9px; letter-spacing:.18em;
+    text-transform:uppercase; color:#8a7750; padding-top:2px}
+
+  /* side panel */
+  .home-side{
+    display:flex; flex-direction:column; min-height:0;
+    align-self:center; max-height:100%; width:100%;
+    border-radius:18px; border:3px solid #c3a05a;
+    background:linear-gradient(180deg,#fffdf6 0%,#fbf3e0 40%,#f0e2c4 100%);
+    box-shadow:0 12px 28px rgba(84,60,20,.24), 0 3px 0 #a98a45, inset 0 2px 0 #fff;
+    padding:clamp(10px,1.8vh,18px) clamp(10px,1.4vw,18px);
+  }
+  .shop-top{display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-bottom:clamp(6px,1.2vh,12px); border-bottom:2px dashed rgba(160,128,64,.4)}
+  .shop-top h2{margin:0; font-family:var(--serif); font-weight:600;
+    font-size:clamp(16px,2.6vh,24px); color:#2e2414}
+  .shop-top .eyebrow{margin:0 0 1px}
+  #shopList{flex:1; min-height:0; overflow:auto; margin:0 -4px}
+  .shop-row{display:flex; align-items:center; gap:11px; padding:clamp(6px,1.2vh,11px) 4px;
+    border-bottom:1px solid rgba(160,128,64,.2)}
+  .shop-row:last-child{border-bottom:0}
+  .swatch{position:relative; width:clamp(28px,3.8vh,38px); height:clamp(28px,3.8vh,38px);
+    border-radius:50%; flex:0 0 auto; border:2px solid rgba(70,50,16,.45);
+    box-shadow:0 2px 4px rgba(60,40,10,.3), inset -3px -4px 6px rgba(0,0,0,.3),
+      inset 3px 4px 5px rgba(255,255,255,.6)}
+  .swatch::after{content:''; position:absolute; left:18%; top:12%; width:34%; height:26%;
+    border-radius:50%; background:rgba(255,255,255,.75); filter:blur(.6px)}
+  .shop-row .nm{flex:1; min-width:0; font-weight:800; font-size:clamp(11px,1.6vh,13px); color:#3a2e18}
+  .shop-row .nm small{display:block; font-weight:600; font-size:9px; letter-spacing:.1em;
+    text-transform:uppercase; color:#8d7a55; margin-top:2px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis}
+  .buy{
+    border:2px solid #6b4a12; border-radius:11px; cursor:pointer; flex:0 0 auto;
+    padding:clamp(5px,0.9vh,8px) clamp(8px,1vw,13px);
+    background:linear-gradient(180deg,#ffe09a,#eeb03a);
+    color:#3b2905; font-family:var(--sans); font-weight:900; font-size:10.5px;
+    letter-spacing:.1em; text-transform:uppercase;
+    box-shadow:0 3px 0 #7a5715, inset 0 1px 0 rgba(255,255,255,.8);
+    display:flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums;
+  }
+  .buy:active{transform:translateY(2px); box-shadow:0 1px 0 #7a5715}
+  .buy[disabled]{filter:grayscale(.55); opacity:.55; box-shadow:0 3px 0 #8c8474; cursor:default}
+  .buy.worn{background:linear-gradient(180deg,#efe6d2,#dbcdb2); border-color:#a4957a;
+    color:#6d6047; box-shadow:0 3px 0 #a4957a}
+  .side-foot{margin:auto 0 0; padding-top:10px; font-size:10px; line-height:1.4; color:#8a7750;
+    border-top:1px solid rgba(160,128,64,.25)}
+
+  @media (max-height: 470px){
+    .card{padding:18px 24px 16px;max-width:440px}
+    h1{font-size:34px} h2{font-size:22px}
+    .tag{font-size:13px;margin-bottom:12px}
+    .btn{padding:9px 18px;font-size:11px}
+    .btn.big{padding:9px 22px}
+    .kbd{display:none}
+    .rule{margin:10px 0}
+    .bigstars{margin:8px 0 2px}
+    .bigstars svg{width:24px;height:24px}
+    .stat b{font-size:19px}
+    p{margin-bottom:7px;font-size:12.5px}
+    .note{margin-top:8px}
+    .eyebrow{margin-bottom:6px}
+    .brand h1{font-size:30px}
+    .brand .tag{font-size:11px}
+    .play{padding:8px 20px;font-size:12px;min-width:150px}
+    .play small{display:none}
+    .nodes{gap:5px}
+    .node{font-size:12px;border-width:2px;padding-bottom:5px}
+    .node .nstars i{width:3.5px;height:3.5px}
+    .hints{display:none}
+    .home-side{padding:8px 10px}
+    .shop-row{padding:5px 2px}
+    .shop-row .nm small{display:none}
+  }
+  @media (max-width: 900px){
+    .home-in{grid-template-columns:minmax(0,1fr) 250px; gap:10px;
+      padding:10px 12px}
+    .home-main{padding:0 6px; max-width:470px; margin:0}
+    .shop-row .nm small{display:none}
+    .swatch{width:26px;height:26px}
+    .brand h1{font-size:28px}
+    .brand .gear{width:34px;height:34px}
+  }
+  #rotate{position:fixed;inset:0;display:none;place-items:center;background:var(--paper);z-index:40;text-align:center;padding:30px}
+  #rotate p{max-width:240px;margin:0 auto}
+  @media (max-aspect-ratio: 3/4) and (max-height: 560px){ #rotate{display:grid} }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="left">
+    <span>Turn <b id="lvl">01</b><span style="opacity:.45"> / <span id="lvltotal">12</span></span></span>
+  </div>
+  <div class="mid">
+    <svg id="tinycog" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#c8912f" d="M12 2.6l1.6 1 .2 1.9 1.7.9 1.6-1 1.8 1.8-1 1.6.9 1.7 1.9.2v2.5l-1.9.2-.9 1.7 1 1.6-1.8 1.8-1.6-1-1.7.9-.2 1.9-1.6 1-1.6-1-.2-1.9-1.7-.9-1.6 1-1.8-1.8 1-1.6-.9-1.7L2.6 14v-2.5l1.9-.2.9-1.7-1-1.6L6.2 6.2l1.6 1 1.7-.9.2-1.9z"/><circle cx="12" cy="12" r="4" fill="#f4eee0"/></svg>
+    <span><b id="cogs">0</b> / <span id="cogmax">0</span></span>
+  </div>
+  <div class="right">
+    <div id="stars"></div>
+    <span class="time" id="time">0:00.0</span>
+    <button class="hud-btn" id="muteBtn" aria-label="Sound">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6.5 9H3v6h3.5L11 19z"/><path id="wave1" d="M15.2 8.6a4.8 4.8 0 010 6.8"/><path id="wave2" d="M17.9 6a8.4 8.4 0 010 12"/></svg>
+    </button>
+    <button class="hud-btn" id="pauseBtn" aria-label="Pause">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5.5" width="3.4" height="13" rx="1"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="home on" id="ovHome">
+  <div class="home-in">
+    <div class="home-main">
+      <div class="brand">
+        <svg class="gear" viewBox="0 0 40 40" aria-hidden="true">
+          <g fill="#d2a141" stroke="#7e5f22" stroke-width="1.3" stroke-linejoin="round">
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(45 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(90 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(135 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(180 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(225 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(270 20 20)"/>
+            <rect x="17.4" y="1.6" width="5.2" height="7.4" rx="1.7" transform="rotate(315 20 20)"/>
+            <circle cx="20" cy="20" r="11.6"/>
+          </g>
+          <circle cx="20" cy="20" r="4.6" fill="#f6eed7" stroke="#7e5f22" stroke-width="1.2"/>
+        </svg>
+        <div>
+          <h1>Cogsworth</h1>
+          <p class="tag">Roll the brass through the works.</p>
+        </div>
+      </div>
+
+      <button class="play" id="playBtn">Play<small id="playSub">turn 01</small></button>
+
+      <div class="lv-head">
+        <span>Twelve turns</span>
+        <span class="chippill" id="starTotal"></span>
+      </div>
+      <div class="nodes" id="lvGrid"></div>
+
+      <div class="hints">
+        <div><b>Steer</b> Move the pointer, or the arrow keys.</div>
+        <div><b>Collect</b> Every cog on the board, then reach the hatch.</div>
+        <div><b>Mind</b> Spikes end the run. Portcullis bars close on a timer.</div>
+      </div>
+    </div>
+
+    <aside class="home-side">
+      <div class="shop-top">
+        <div>
+          <p class="eyebrow">The workshop</p>
+          <h2>Marbles</h2>
+        </div>
+        <span class="chippill"><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="#e8b64a"/><circle cx="6" cy="6" r="1.9" fill="#3a2c12"/></svg><b id="wallet">0</b></span>
+      </div>
+      <div id="shopList"></div>
+      <p class="side-foot">Brass is paid for every turn you clear. Faster means more.</p>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="ovClear">
+  <div class="card">
+    <p class="eyebrow" id="clearEyebrow">Turn cleared</p>
+    <h2 id="clearTitle">First Turn</h2>
+    <div class="bigstars" id="clearStars"></div>
+    <div class="stat-row">
+      <div class="stat"><b id="clearTime">0:00</b><span>Time</span></div>
+      <div class="stat"><b id="clearPar">0:00</b><span>Par</span></div>
+    </div>
+    <div class="rule"></div>
+    <button class="btn" id="nextBtn">Next turn</button>
+    <p class="note" id="clearNote"></p>
+    <p class="note"><button class="hud-btn" id="clearHome" style="font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;padding:6px 2px;color:var(--muted)">Back to the workshop</button></p>
+  </div>
+</div>
+
+<div class="overlay" id="ovPause">
+  <div class="card">
+    <p class="eyebrow">Paused</p>
+    <h2>Take a breath</h2>
+    <p class="tag">The works will wait.</p>
+    <button class="btn" id="resumeBtn">Resume</button>
+    <p class="note" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
+      <button class="hud-btn" id="restartBtn" style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;padding:8px 4px">Start again</button>
+      <button class="hud-btn" id="menuBtn" style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;padding:8px 4px">Workshop</button>
+    </p>
+  </div>
+</div>
+
+<div class="overlay" id="ovEnd">
+  <div class="card">
+    <p class="eyebrow">Every turn</p>
+    <h2>The clock is wound</h2>
+    <p class="tag" id="endTag">Every cog home.</p>
+    <div class="stat-row">
+      <div class="stat"><b id="endStars">0</b><span>Stars</span></div>
+      <div class="stat"><b id="endTime">0:00</b><span>Total time</span></div>
+    </div>
+    <div class="rule"></div>
+    <button class="btn" id="againBtn">Run it again</button>
+  </div>
+</div>
+
+<div id="rotate"><div><p class="eyebrow">Cogsworth</p><h2>Turn your device</h2><p class="tag">This little machine is built to lie sideways.</p></div></div>
+
+<script>
+(function(){
+"use strict";
